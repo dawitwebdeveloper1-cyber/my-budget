@@ -1,7 +1,7 @@
 // Lets the app open with no internet. Only caches the app's own files – never your data.
 // Network first, so updates published to GitHub show up the next time you open the app online.
 
-const CACHE = 'my-budget-v26';
+const CACHE = 'my-budget-v27';
 const FILES = [
   './',
   './index.html',

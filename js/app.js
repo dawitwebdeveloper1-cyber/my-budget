@@ -186,8 +186,19 @@ document.addEventListener('visibilitychange', () => {
   else catchUp();
 });
 
-// Re-check every 30 seconds so entries count right on time.
-setInterval(() => catchUp(false), 30_000);
+// Re-check every 30 seconds so entries count right on time. Never in the middle of a tap: redrawing
+// swaps the buttons out, so a tap that started on the old button would be lost. Wait for the finger.
+let fingerDownAt = -Infinity;
+let fingerDown = false;
+addEventListener('pointerdown', () => { fingerDown = true; fingerDownAt = performance.now(); }, { capture: true, passive: true });
+addEventListener('pointerup', () => { fingerDown = false; }, { capture: true, passive: true });
+addEventListener('pointercancel', () => { fingerDown = false; }, { capture: true, passive: true });
+function refreshWhenIdle() {
+  if (document.querySelector('dialog[open]')) return; // a sheet is open: try again on the next 30-second tick
+  if (fingerDown || performance.now() - fingerDownAt < 700) { setTimeout(refreshWhenIdle, 400); return; }
+  catchUp(false);
+}
+setInterval(refreshWhenIdle, 30_000);
 
 // Big text: follow the iPhone's Text Size setting (Settings → Display & Brightness → Text Size, and
 // Accessibility → Larger Text). Safari reports it through the "-apple-system-body" font; the default is 17px.

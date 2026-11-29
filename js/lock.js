@@ -42,12 +42,12 @@ export function keypad({ length = null, onComplete, extra = null, label = 'Passc
     if (length && code.length === length) submit();
   }
   function back() { if (!busy.on) { code = code.slice(0, -1); draw(); } }
-  const key = (d) => h('button', { class: 'key', onClick: () => press(d) }, d);
+  const key = (d) => h('button', { class: 'key', 'data-repeat': '', onClick: () => press(d) }, d); // "11" is two real taps
   const pad = h('div', { class: 'keypad' },
     ...['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(key),
     extra ?? h('span'),
     key('0'),
-    h('button', { class: 'key fn', 'aria-label': 'Delete', onClick: back }, icon('left')));
+    h('button', { class: 'key fn', 'aria-label': 'Delete', 'data-repeat': '', onClick: back }, icon('left')));
   // physical keyboards too
   const onKey = (e) => {
     if (!pad.isConnected) { document.removeEventListener('keydown', onKey); return; }

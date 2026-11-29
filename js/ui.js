@@ -9,10 +9,25 @@ export function h(tag, props = {}, ...children) {
   return el;
 }
 
+// One tap = one action. A second click on the same button within 350 ms (a bounce, or an
+// accidental double tap) is ignored, so things like Save can't run twice. Keypad keys opt out
+// with data-repeat, since typing "11" quickly is two real taps.
+const REPEAT_GAP = 350;
+function oncePerTap(el, fn) {
+  let last = -Infinity;
+  return (e) => {
+    const now = performance.now();
+    if (!el.hasAttribute('data-repeat') && now - last < REPEAT_GAP) return;
+    last = now;
+    return fn(e);
+  };
+}
+
 function setProps(el, props) {
   for (const [k, v] of Object.entries(props ?? {})) {
     if (v == null || v === false) continue;
-    if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
+    if (k === 'onClick' && typeof v === 'function') el.addEventListener('click', oncePerTap(el, v));
+    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
     else if (k === 'class') el.setAttribute('class', v);
     else if (k === 'value') el.value = v;
     else if (k === 'checked') el.checked = !!v;
@@ -95,8 +110,17 @@ export function openSheet(title, buildBody, { onClose, from = null } = {}) {
   function close() {
     if (closed) return;
     closed = true;
-    const finish = () => { dlg.close(); dlg.remove(); onClose?.(); };
+    let fade = null;
+    const finish = () => { if (dlg.open) dlg.close(); dlg.remove(); fade?.remove(); onClose?.(); };
     if (still) { finish(); return; }
+    // Let go of the screen right away: a modal sheet blocks every tap behind it, so while it
+    // slides away it becomes a plain picture that taps pass through. The dimmed backdrop fades out too.
+    dlg.close();
+    dlg.classList.add('leaving');
+    dlg.show();
+    fade = h('div', { class: 'sheet-fade' });
+    document.body.append(fade);
+    fade.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: EASE, fill: 'forwards' });
     if (origin?.isConnected) {
       const t = flipFrom();
       if (t) {

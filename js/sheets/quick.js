@@ -124,7 +124,7 @@ export function openQuickAdd(from = null) {
   }
 
   function numpad() {
-    const key = (k, label = k) => h('button', { class: 'np-key num', 'aria-label': k === 'back' ? 'Delete' : label, onClick: () => press(k) },
+    const key = (k, label = k) => h('button', { class: 'np-key num', 'data-repeat': '', 'aria-label': k === 'back' ? 'Delete' : label, onClick: () => press(k) },
       k === 'back' ? icon('left') : label);
     return h('div', { class: 'numpad' }, ...['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((k) => key(k)), key('.'), key('0'), key('back'));
   }
