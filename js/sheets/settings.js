@@ -30,7 +30,7 @@ const ordinal = (n) => {
   if (n % 100 >= 11 && n % 100 <= 13) return `${n}th`;
   return `${n}${{ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th'}`;
 };
-const MODE_NAMES = { system: 'System', light: 'Light', dark: 'Dark' };
+const MODE_NAMES = { auto: 'Auto', light: 'Light', dark: 'Dark' };
 const PALETTE_NAMES = { forest: 'Calm forest', charcoal: 'Warm charcoal', navy: 'Trust navy', plum: 'Soft plum' };
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const hourLabel = (hh) => `${hh % 12 === 0 ? 12 : hh % 12}:00 ${hh < 12 ? 'AM' : 'PM'}`;
@@ -215,9 +215,9 @@ export function openSettings(openSection = null, from = null) {
   }
 
   // ---------- Appearance ----------
-  // Mode (System / Light / Dark) and colour palette. Saved on this phone; applied before the page draws.
+  // Mode (Auto / Light / Dark) and colour palette. Saved on this phone; applied before the page draws.
   function appearanceSummary() {
-    const a = window.myBudgetAppearance?.get() ?? { mode: 'system', palette: 'forest' };
+    const a = window.myBudgetAppearance?.get() ?? { mode: 'auto', palette: 'forest' };
     return `${MODE_NAMES[a.mode]} · ${PALETTE_NAMES[a.palette]}`;
   }
   function appearance() {

@@ -1,27 +1,31 @@
 // Appearance, applied before the page draws (loaded as a plain script in <head>), so the app never
-// flashes the wrong colours on open. Mode: system / light / dark. Palette: forest / charcoal / navy / plum.
+// flashes the wrong colours on open. Mode: auto / light / dark (default: auto + Calm forest). Palette: forest / charcoal / navy / plum.
 // The choice is a display preference, not your money data, so it lives in this browser's small settings store.
 (function () {
   var KEY = 'mybudget.appearance';
   var PALETTES = ['forest', 'charcoal', 'navy', 'plum'];
-  var MODES = ['system', 'light', 'dark'];
+  var MODES = ['auto', 'light', 'dark'];
   // The background of each palette (light, dark): the phone's status-bar area blends into it.
   var BG = { forest: ['#F4F2EC', '#151A17'], charcoal: ['#F4F0EA', '#1B1917'], navy: ['#F6F3EE', '#16181F'], plum: ['#F6F2F0', '#1A1619'] };
   var root = document.documentElement;
   var dark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
   function read() {
-    var a = { mode: 'system', palette: 'forest' };
+    var a = { mode: 'auto', palette: 'forest' };
     try {
       var saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+      var renamed = saved.mode === 'system'; // older name for Auto
+      if (renamed) saved.mode = 'auto';
       if (MODES.indexOf(saved.mode) >= 0) a.mode = saved.mode;
       if (PALETTES.indexOf(saved.palette) >= 0) a.palette = saved.palette;
+      // Quietly save the new name, so it's 'auto' from now on.
+      if (renamed) localStorage.setItem(KEY, JSON.stringify(a));
     } catch (e) { /* private browsing or blocked storage: use the defaults */ }
     return a;
   }
 
   function apply(a) {
-    var isDark = a.mode === 'dark' || (a.mode === 'system' && !!(dark && dark.matches));
+    var isDark = a.mode === 'dark' || (a.mode === 'auto' && !!(dark && dark.matches));
     root.setAttribute('data-theme', isDark ? 'dark' : 'light');
     root.setAttribute('data-palette', a.palette);
     root.setAttribute('data-mode', a.mode);
@@ -33,9 +37,9 @@
 
   var current = read();
   apply(current);
-  // "System" follows the phone when it switches between light and dark.
+  // "Auto" follows the phone when it switches between light and dark.
   if (dark) {
-    var onChange = function () { if (current.mode === 'system') fade(function () { apply(current); }); };
+    var onChange = function () { if (current.mode === 'auto') fade(function () { apply(current); }); };
     if (dark.addEventListener) dark.addEventListener('change', onChange); else if (dark.addListener) dark.addListener(onChange);
   }
 
