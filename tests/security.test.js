@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createVault, openVault, encryptData, decryptData, newRecoveryKey, normalizeRecoveryKey,
-  validPasscode, wrapWithBytes, unwrapWithBytes, randomBytes, PASS_ITERATIONS,
+  validPasscode, PASS_ITERATIONS,
 } from '../js/crypto.js';
 import { makeBackup, parseBackup, readBackup, backupDue } from '../js/backup.js';
 import { freshState } from '../js/store.js';
@@ -68,12 +68,38 @@ test('tampered data is refused rather than shown', async () => {
   await assert.rejects(decryptData(dataKey, bad));
 });
 
-test('Face ID secret locks and unlocks the data key', async () => {
-  const dataKey = randomBytes(32);
-  const prf = randomBytes(32);
-  const w = await wrapWithBytes(dataKey, prf);
-  assert.deepEqual(await unwrapWithBytes(w, prf), dataKey);
-  await assert.rejects(unwrapWithBytes(w, randomBytes(32)));
+test('Face ID is gone: someone who had it on is switched back to the passcode, and nothing is lost', async () => {
+  const { initStorage, memoryBackend, setItem, getItem } = await import('../js/storage.js');
+  const { removeOldFaceId, hasVault, unlock } = await import('../js/vault.js');
+  const s = sample();
+  const rk = newRecoveryKey();
+  const { vault } = await createVault(s, '482915', rk, FAST);
+  assert.ok(!('bio' in vault), 'new vaults have no Face ID part');
+  // An older vault with a Face ID copy of the key saved in it
+  await initStorage({ backend: memoryBackend(new Map()), legacy: null });
+  await setItem('mybudget.vault', JSON.stringify({ ...vault, bio: { credId: 'x', salt: 'y', iv: 'z', ct: 'w' } }));
+  assert.equal(removeOldFaceId(), true);
+  assert.ok(!('bio' in JSON.parse(getItem('mybudget.vault'))), 'the Face ID part is removed');
+  assert.equal(removeOldFaceId(), false, 'only once');
+  assert.ok(hasVault(), 'still locked with the passcode');
+  const r = await unlock('482915');
+  assert.ok(r.ok, 'the passcode still opens everything');
+  assert.deepEqual(r.state, s);
+  assert.ok((await unlock(rk)).ok, 'and so does the recovery key');
+});
+
+test('no passkey code is left anywhere in the app', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const dir = new URL('../js/', import.meta.url);
+  const files = [...readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => new URL(f, dir)),
+    ...readdirSync(new URL('sheets/', dir)).map((f) => new URL(`sheets/${f}`, dir)),
+    ...readdirSync(new URL('views/', dir)).map((f) => new URL(`views/${f}`, dir))];
+  for (const f of files) {
+    const text = readFileSync(f, 'utf8');
+    for (const bad of ['navigator.credentials', 'PublicKeyCredential', 'enableBio', 'unlockBio']) {
+      assert.ok(!text.includes(bad), `${f.pathname.split('/').pop()} still mentions ${bad}`);
+    }
+  }
 });
 
 test('encrypted backup round-trip with passcode and with recovery key', async () => {

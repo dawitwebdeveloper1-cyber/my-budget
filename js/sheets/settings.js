@@ -6,7 +6,7 @@ import { nowStamp, formatDate, parseStamp, addDays, weekday, makeStamp } from '.
 import { FREQS, ALERT_DAY_OPTIONS, ALERT_MIN_OPTIONS, nextOccurrence, alertTriggers } from '../recurring.js';
 import { parsePercent, formatPercent } from '../budget.js';
 import { activeRules, renameCategory, deleteCategory, addCategory, PAYCHECK } from '../ops.js';
-import { hasVault, bioEnabled, bioAvailable, enableBio, disableBio, adoptBackup } from '../vault.js';
+import { hasVault, adoptBackup } from '../vault.js';
 import { parseBackup, readBackup, backupAge } from '../backup.js';
 import { listCopies, restoreCopy } from '../store.js';
 import { isPersisted, flushStorage } from '../storage.js';
@@ -77,7 +77,7 @@ export function openSettings(openSection = null, from = null) {
       section('extras', 'Extras', extrasSummary(), extras),
       section('appearance', 'Appearance', appearanceSummary(), appearance),
       ...(app.sample ? [h('p', { class: 'faint small-note' }, 'Passcode and backup are off while you look around with example data.')] : [
-        section('security', 'Security', hasVault() ? `Passcode on${bioEnabled() ? ' · Face ID on' : ''}` : 'No passcode yet', security),
+        section('security', 'Security', hasVault() ? 'Passcode on' : 'No passcode yet', security),
         section('backup', 'Backup', backupAge(st.lastBackupAt, nowStamp()), backup)]),
       h('button', { class: 'set-privacy', onClick: (e) => openPrivacy(e.currentTarget) },
         h('span', {}, h('b', {}, 'Your privacy'), h('span', { class: 'faint small' }, ' · your data stays on your phone')), icon('right')),
@@ -317,19 +317,9 @@ export function openSettings(openSection = null, from = null) {
         h('div', { class: 'actions' }, h('button', { class: 'btn primary', onClick: () => { sheet.close(); openPasscodeSetup(); } }, 'Set a passcode')),
       ];
     }
-    const bioMsg = h('p', { class: 'error' });
     return [
-      h('p', { class: 'faint small-note' }, 'Your data is encrypted on this phone.'),
+      h('p', { class: 'faint small-note' }, 'Your data is encrypted on this phone and unlocks with your passcode.'),
       line('Lock when I leave the app', select(LOCK_CHOICES, app.state.settings.lockAfter, (v) => { change((x) => { x.settings.lockAfter = Number(v); }, 'Saved'); redraw(); }, 'Lock timer')),
-      bioAvailable() ? line('Unlock with Face ID', toggle(bioEnabled(), async (on) => {
-        if (on) {
-          const r = await enableBio();
-          if (!r.ok) { bioMsg.textContent = r.error; redraw(); return; }
-          saved('Face ID is on');
-        } else { disableBio(); saved('Face ID is off'); }
-        redraw();
-      }, 'Face ID')) : null,
-      bioMsg,
       h('div', { class: 'actions' },
         h('button', { class: 'btn ghost', onClick: () => openChangePasscode() }, 'Change passcode'),
         h('button', { class: 'btn ghost', onClick: () => openNewRecoveryKey() }, 'Make a new recovery key'),

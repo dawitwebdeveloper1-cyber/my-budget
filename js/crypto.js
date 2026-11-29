@@ -2,10 +2,9 @@
 //
 // How it works:
 //  - Your data is locked with a random 256-bit "data key" (AES-GCM).
-//  - That data key is itself locked three ways, so any one of them can open it:
+//  - That data key is itself locked two ways, so either one can open it:
 //      1. your passcode      (stretched with PBKDF2, 600,000 rounds)
 //      2. your recovery key  (a long random code you save somewhere safe)
-//      3. Face ID            (a secret released by the phone's passkey after Face ID)
 //  - The passcode and recovery key are never stored anywhere.
 
 const subtle = globalThis.crypto.subtle;
@@ -41,11 +40,6 @@ async function pbkdf2Key(secret, salt, iterations) {
   return subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 
-export async function hkdfKey(secretBytes, info) {
-  const base = await subtle.importKey('raw', secretBytes, 'HKDF', false, ['deriveKey']);
-  return subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: enc.encode(info) }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-}
-
 async function seal(key, bytes) {
   const iv = randomBytes(12);
   const ct = await subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes);
@@ -76,14 +70,6 @@ export async function wrapWithSecret(dataKey, secret, iterations) {
 // Throws if the secret is wrong (AES-GCM refuses to open).
 export async function unwrapWithSecret(wrapped, secret) {
   return open(await pbkdf2Key(secret, fromB64(wrapped.salt), wrapped.iter), wrapped);
-}
-
-export async function wrapWithBytes(dataKey, secretBytes) {
-  return seal(await hkdfKey(secretBytes, 'my-budget face id'), dataKey);
-}
-
-export async function unwrapWithBytes(wrapped, secretBytes) {
-  return open(await hkdfKey(secretBytes, 'my-budget face id'), wrapped);
 }
 
 // ---------- Passcode ----------
@@ -130,7 +116,6 @@ export async function createVault(state, passcode, recoveryKey, { passIter = PAS
       passLen: passcode.length,
       pass: await wrapWithSecret(dataKey, passcode, passIter),
       rec: await wrapWithSecret(dataKey, normalizeRecoveryKey(recoveryKey), recIter),
-      bio: null,
       data: await encryptData(dataKey, state),
     },
   };

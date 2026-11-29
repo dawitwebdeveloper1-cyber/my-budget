@@ -5,7 +5,7 @@ import { initStorage, requestPersistence } from './storage.js';
 import { nowStamp, budgetMonth } from './dates.js';
 import { runRecurring } from './ops.js';
 import { goalProgress } from './budget.js';
-import { hasVault, isUnlocked, lock, flush } from './vault.js';
+import { hasVault, isUnlocked, lock, flush, removeOldFaceId } from './vault.js';
 import { showLock } from './lock.js';
 import { reveal, confetti } from './motion.js';
 import { renderHome } from './views/home.js';
@@ -209,6 +209,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) appl
 async function boot() {
   await initStorage();
   requestPersistence();
+  removeOldFaceId(); // Face ID was removed: anyone who had it on just uses their passcode now
   if (hasVault()) showLock(start);
   else start(load());
 }

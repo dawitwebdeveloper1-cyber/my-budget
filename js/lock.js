@@ -1,9 +1,9 @@
-// Lock screen, passcode keypad, and the passcode / recovery key / Face ID set-up steps.
+// Lock screen, passcode keypad, and the passcode / recovery key set-up steps. (Passcode only: no passkeys.)
 import { h, icon, openSheet, toast } from './ui.js';
 import { app } from './state.js';
 import { newRecoveryKey, validPasscode, normalizeRecoveryKey } from './crypto.js';
 import {
-  unlock, unlockBio, bioEnabled, bioAvailable, enableBio, passLength, waitSeconds,
+  unlock, passLength, waitSeconds,
   setupVault, changePasscode, checkPasscode, replaceRecoveryKey,
 } from './vault.js';
 import { fromSaved } from './store.js';
@@ -71,18 +71,9 @@ export function showLock(onUnlocked) {
   const screen = h('div', { class: 'lock', role: 'dialog', 'aria-label': 'My Budget is locked' });
   const done = (state) => { screen.remove(); onUnlocked(fromSaved(state)); };
 
-  const tryBio = async () => {
-    msg.textContent = '';
-    const r = await unlockBio();
-    if (r.ok) done(r.state);
-    else msg.textContent = r.wait ? `Try again in ${r.wait} seconds.` : 'Face ID didn\'t work. Use your passcode.';
-  };
-
   function passView() {
-    const faceBtn = bioEnabled() ? h('button', { class: 'key fn', 'aria-label': 'Unlock with Face ID', onClick: tryBio }, icon('face')) : null;
     const pad = keypad({
       length: passLength(),
-      extra: faceBtn,
       onComplete: async (code, reset) => {
         msg.textContent = 'Checking…';
         const r = await unlock(code);
@@ -170,7 +161,7 @@ export function openPasscodeSetup() {
         sheet.setContent(showRecovery(recoveryKey, async () => {
           await setupVault(app.state, first, recoveryKey);
           app.render();
-          faceStep();
+          finish();
         }));
         return true;
       } }).el,
@@ -178,28 +169,12 @@ export function openPasscodeSetup() {
     ];
   }
 
-  function faceStep() {
-    if (!bioAvailable()) { finish(); return; }
-    sheet.setTitle('Use Face ID?');
-    const msg = h('p', { class: 'error center' });
-    sheet.setContent(
-      h('p', { class: 'dim' }, 'Unlock with Face ID instead of typing your passcode. Your passcode and recovery key still work too.'),
-      msg,
-      h('div', { class: 'actions' },
-        h('button', { class: 'btn primary', onClick: async () => {
-          const r = await enableBio();
-          if (r.ok) finish('Face ID is on');
-          else msg.textContent = r.error;
-        } }, 'Turn on Face ID'),
-        h('button', { class: 'btn ghost', onClick: () => finish() }, 'Not now')));
-  }
-
   // Last step: a backup made with the new passcode (skippable, since the recovery key also gets you back in).
-  function finish(extra) {
+  function finish() {
     app.render();
     sheet.setTitle('Save a backup now?');
     sheet.setContent(
-      h('p', { class: 'dim' }, `Passcode set${extra ? ` · ${extra}` : ''}. Your data is now encrypted.`),
+      h('p', { class: 'dim' }, 'Passcode set. Your data is now encrypted.'),
       h('p', { class: 'dim' }, 'A backup is your safety net if this phone is lost. It\'s encrypted with your new passcode, and your recovery key opens it too.'),
       h('div', { class: 'actions' },
         h('button', { class: 'btn primary', onClick: async () => { sheet.close(); const { exportBackupNow } = await import('./sheets/backup.js'); exportBackupNow(); } }, 'Save a backup now'),

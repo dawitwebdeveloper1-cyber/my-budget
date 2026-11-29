@@ -1,7 +1,7 @@
 // Keeps your encrypted data on this device and holds the unlock key in memory only while unlocked.
 import {
-  createVault, openVault, encryptData, decryptData, wrapWithSecret, wrapWithBytes, unwrapWithBytes,
-  newRecoveryKey, randomBytes, toB64, fromB64, PASS_ITERATIONS, RECOVERY_ITERATIONS, validPasscode,
+  createVault, openVault, encryptData, decryptData, wrapWithSecret,
+  newRecoveryKey, PASS_ITERATIONS, RECOVERY_ITERATIONS, validPasscode,
 } from './crypto.js';
 
 import { getItem, setItem, removeItem, flushStorage } from './storage.js';
@@ -137,81 +137,17 @@ export function backupParts() {
 
 // Use an encrypted backup's passcode and recovery key on a device that has none yet.
 export async function adoptBackup(backup, dk, state) {
-  writeVault({ v: 1, passLen: backup.passLen ?? 6, pass: backup.pass, rec: backup.rec, bio: null, data: await encryptData(dk, state) });
+  writeVault({ v: 1, passLen: backup.passLen ?? 6, pass: backup.pass, rec: backup.rec, data: await encryptData(dk, state) });
   removeItem(PLAIN_KEY).catch(() => {});
   dataKey = dk;
 }
 
-// ---------- Face ID (passkey with the PRF extension) ----------
-export function bioEnabled() {
-  return !!readVault()?.bio;
-}
-
-export function bioAvailable() {
-  return typeof window !== 'undefined' && window.isSecureContext && !!window.PublicKeyCredential;
-}
-
-async function prfFromPasskey(credId, salt) {
-  const assertion = await navigator.credentials.get({
-    publicKey: {
-      challenge: randomBytes(32),
-      allowCredentials: [{ type: 'public-key', id: credId }],
-      userVerification: 'required',
-      timeout: 60000,
-      extensions: { prf: { eval: { first: salt } } },
-    },
-  });
-  const out = assertion?.getClientExtensionResults?.().prf?.results?.first;
-  if (!out) throw new Error('unsupported');
-  return new Uint8Array(out);
-}
-
-// Creates a Face ID passkey for this app and locks a copy of the data key with it.
-export async function enableBio() {
-  if (!dataKey) return { ok: false, error: 'Unlock first.' };
-  if (!bioAvailable()) return { ok: false, error: "Face ID unlock isn't available here. Your passcode still works." };
-  try {
-    const salt = randomBytes(32);
-    const cred = await navigator.credentials.create({
-      publicKey: {
-        rp: { name: 'My Budget', id: location.hostname },
-        user: { id: randomBytes(16), name: 'My Budget', displayName: 'My Budget' },
-        challenge: randomBytes(32),
-        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
-        authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'preferred', userVerification: 'required' },
-        timeout: 60000,
-        extensions: { prf: { eval: { first: salt } } },
-      },
-    });
-    const ext = cred.getClientExtensionResults?.() ?? {};
-    if (!ext.prf?.enabled) return { ok: false, error: "This phone can't use Face ID for encrypted apps yet (it needs iOS 18 or newer). Your passcode still works." };
-    const credId = new Uint8Array(cred.rawId);
-    const prf = ext.prf.results?.first ? new Uint8Array(ext.prf.results.first) : await prfFromPasskey(credId, salt);
-    const wrapped = await wrapWithBytes(dataKey, prf);
-    const v = readVault();
-    v.bio = { credId: toB64(credId), salt: toB64(salt), ...wrapped };
-    writeVault(v);
-    return { ok: true };
-  } catch (e) {
-    if (e?.name === 'NotAllowedError') return { ok: false, error: 'Face ID was cancelled.' };
-    return { ok: false, error: "Face ID couldn't be set up on this device. Your passcode still works." };
-  }
-}
-
-export function disableBio() {
+// ---------- Face ID was removed ----------
+// Unlocking is passcode only (plus the recovery key). If an older version saved a Face ID copy of the
+// key, it's quietly removed here; the passcode and recovery key were always kept separately, so they
+// still open everything and nobody gets locked out.
+export function removeOldFaceId() {
   const v = readVault();
-  if (v) { v.bio = null; writeVault(v); }
-}
-
-export async function unlockBio() {
-  const v = readVault();
-  if (!v?.bio) return { ok: false };
-  if (waitSeconds() > 0) return { ok: false, wait: waitSeconds() };
-  try {
-    const prf = await prfFromPasskey(fromB64(v.bio.credId), fromB64(v.bio.salt));
-    const dk = await unwrapWithBytes(v.bio, prf);
-    return { ok: true, state: await finishUnlock(dk) };
-  } catch {
-    return { ok: false };
-  }
+  if (v && 'bio' in v) { delete v.bio; writeVault(v); return true; }
+  return false;
 }
