@@ -783,27 +783,96 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .confetti { position: fixed; inset: 0; pointer-events: none; z-index: 150; overflow: hidden; }
 .confetti i { position: absolute; top: 0; left: 0; width: 8px; height: 12px; border-radius: 2px; }
 
-/* ---------- Opening splash (about 1 second; calm ease-out, no bounce) ---------- */
-/* Background follows Appearance (theme.js sets the colours before this draws), so there's no flash. */
+/* ---------- Opening splash (about 3 s; first open only; tap to skip) ---------- */
+/* Every element's resting style is its FINISHED look; the animations only lead into it. So with Reduce
+   Motion (all animations off) the finished logo simply shows. Smooth ease-outs only, no bounce. */
 #splash {
-  position: fixed; inset: 0; z-index: 300; display: grid; place-items: center;
-  background: var(--bg); pointer-events: none; /* never blocks a tap */
-  transition: opacity .25s var(--ease);
+  position: fixed; inset: 0; z-index: 300; overflow: hidden;
+  background: var(--bg); /* follows Appearance: theme.js sets the colours before this draws */
+  cursor: pointer; transition: opacity .3s var(--ease);
   /* Failsafe: if the app's code ever fails to load, the splash still fades away on its own. */
-  animation: splashAway .3s var(--ease) 3s forwards;
+  animation: splashAway .3s var(--ease) 6s forwards;
 }
-#splash.out { opacity: 0; }
-@keyframes splashAway { to { opacity: 0; visibility: hidden; } }
-.splash-logo { width: 112px; height: 112px; border-radius: 26px; box-shadow: 0 14px 34px rgba(35, 33, 30, 0.14); }
-/* The arrow swings up into place from its starting point, while the swoosh draws itself in. */
-.splash-arrow { transform-origin: 22px 72px; transform-box: view-box; animation: arrowSwing .6s var(--ease) both; }
-.splash-swoosh { stroke-dasharray: 100; animation: swooshDraw .55s var(--ease) both; }
-.splash-head { animation: headIn .35s var(--ease) .25s both; }
-.splash-sparkle { transform-origin: 30px 30px; transform-box: view-box; animation: sparkleIn .3s var(--ease) .5s both; }
-@keyframes arrowSwing { from { transform: rotate(24deg); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes swooshDraw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
-@keyframes headIn { from { opacity: 0; } to { opacity: 1; } }
-@keyframes sparkleIn { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+#splash.out { opacity: 0; pointer-events: none; } /* fading out: taps pass straight through */
+html.no-splash #splash { display: none; } /* reopened in the same session (e.g. after an update): no replay */
+@keyframes splashAway { to { opacity: 0; visibility: hidden; pointer-events: none; } }
+
+/* The camera: a jolt layer, a push-in layer, and the world it pans across. */
+.splash-jolt, .splash-push, .splash-world { position: absolute; inset: 0; }
+.splash-jolt { animation: camJolt .18s var(--ease) .7s both; }
+.splash-push { animation: camPush 1.15s cubic-bezier(.33, 0, .25, 1) .8s both; }
+.splash-world { animation: whipPan .7s cubic-bezier(.5, 0, .15, 1) both; }
+/* Whip: speeds up, is fastest mid-whip, then slows to land on the tile. Every "$" starts off-screen
+   to the right and has left the screen on the left by the landing. */
+@keyframes whipPan { from { transform: translateX(260vw); } to { transform: none; } }
+/* One small jolt as the camera lands, settling straight back (no wobble). */
+@keyframes camJolt { 0% { transform: none; } 35% { transform: translateX(-7px); } 100% { transform: none; } }
+/* A slow, gentle push-in while the line draws. */
+@keyframes camPush { from { transform: none; } to { transform: scale(1.07); } }
+
+/* Large, faint "$" signs the camera whips past (they sit to the left of the tile in the world). */
+.splash-dollar {
+  position: absolute; top: 50%; transform: translate(-50%, -50%);
+  font: 800 9rem/1 var(--font); color: var(--accent); opacity: .08; user-select: none;
+}
+/* Measured from the world's left edge: all start off-screen right (left + 260vw > 100vw) and all end
+   off-screen left (left < 0) once the camera lands. */
+.splash-dollar.d1 { left: -22vw; top: 38%; }
+.splash-dollar.d2 { left: -57vw; top: 62%; font-size: 12rem; }
+.splash-dollar.d3 { left: -92vw; top: 44%; }
+.splash-dollar.d4 { left: -127vw; top: 58%; font-size: 7rem; }
+
+/* Soft green speed streaks: strongest mid-whip, gone by the landing. They rest invisible. */
+.splash-streaks { position: absolute; inset: 0; pointer-events: none; }
+.splash-streaks i {
+  position: absolute; left: 0; width: 70vw; height: 3px; border-radius: 3px; opacity: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, #3F7A57 55%, transparent), transparent);
+  animation: streak .7s cubic-bezier(.3, 0, .3, 1) both;
+}
+.splash-streaks i:nth-child(1) { top: 28%; animation-delay: 0s; }
+.splash-streaks i:nth-child(2) { top: 37%; width: 90vw; height: 4px; animation-delay: .04s; }
+.splash-streaks i:nth-child(3) { top: 46%; animation-delay: .02s; }
+.splash-streaks i:nth-child(4) { top: 55%; width: 80vw; animation-delay: .06s; }
+.splash-streaks i:nth-child(5) { top: 64%; height: 2px; animation-delay: .03s; }
+.splash-streaks i:nth-child(6) { top: 73%; width: 60vw; animation-delay: .05s; }
+@keyframes streak {
+  0% { transform: translateX(110vw); opacity: 0; }
+  45% { opacity: .9; }
+  100% { transform: translateX(-100vw); opacity: 0; }
+}
+
+/* The tile (the real icon), centred, with rounded corners like on a home screen. */
+.splash-tile {
+  position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; margin: -60px 0 0 -60px;
+  border-radius: 27px; overflow: hidden; box-shadow: 0 14px 34px rgba(35, 33, 30, 0.16);
+}
+.splash-logo { display: block; width: 100%; height: 100%; }
+
+/* The swoosh draws itself bottom-left → top-right (its gradient stays), then the arrowhead. */
+.splash-swoosh { stroke-dasharray: 100; stroke-dashoffset: 0; animation: lineDraw .75s cubic-bezier(.45, 0, .25, 1) .8s both; }
+.splash-head { stroke-dasharray: 100; stroke-dashoffset: 0; animation: lineDraw .4s var(--ease) 1.55s both; }
+@keyframes lineDraw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+
+/* The sparkle spins and grows into its spot, with a quick burst of 8 rays that fade out. */
+.splash-sparkle { transform-box: view-box; transform-origin: 30px 30px; animation: sparkleIn .35s var(--ease) 1.95s both; }
+@keyframes sparkleIn { from { transform: rotate(-200deg) scale(0); opacity: 0; } to { transform: none; opacity: 1; } }
+.splash-rays { transform-box: view-box; transform-origin: 30px 30px; opacity: 0; animation: raysOut .42s var(--ease) 2s both; }
+@keyframes raysOut {
+  0% { transform: scale(.4); opacity: 0; }
+  25% { opacity: 1; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+
+/* One soft white shine sweeps across the logo. It rests off to the side. */
+.splash-shine {
+  position: absolute; inset: -10%; pointer-events: none; opacity: 0;
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, .55) 50%, transparent 62%);
+  animation: shine .7s cubic-bezier(.4, 0, .3, 1) 2.35s both;
+}
+@keyframes shine {
+  0% { transform: translateX(-90%); opacity: 1; }
+  100% { transform: translateX(90%); opacity: 1; }
+}
 
 /* ---------- Taps: no double-tap zoom and no tap delay (two-finger pinch zoom still works) ---------- */
 html, body, button, a, input, select, textarea, label, summary, [role="button"], [role="menuitem"], [role="radio"], dialog {

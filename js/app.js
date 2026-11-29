@@ -216,25 +216,38 @@ function applyTextSize() {
 applyTextSize();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) applyTextSize(); });
 
-// ---------- Opening splash (index.html) ----------
-// Your data loads while the logo animates. At about 0.85 s (0.7 s with Reduce Motion) the splash fades
-// out over 0.25 s and the first screen draws, so its own animations play in plain view. Then the
-// splash is removed completely: nothing of it stays on the page, and it never takes taps.
-const SPLASH_MS = reducedMotion() ? 700 : 850;
-const SPLASH_MAX_MS = 1600; // never longer than this, even on a slow phone
+// ---------- Opening splash (index.html, about 3 s) ----------
+// Your data loads while it plays. When it ends (at about 3.05 s, or 0.7 s with Reduce Motion), or the
+// moment you tap anywhere, it fades out over 0.3 s and the first screen draws, so that screen's own
+// animations play in plain view. Then the splash is removed completely: nothing of it stays on the
+// page, and it can't take taps once it's fading. It only plays when the app first opens.
+const SPLASH_MS = reducedMotion() ? 700 : 3050;
+const SPLASH_MAX_MS = 4500; // never longer than this, even on a slow phone
+const splashEl = document.getElementById('splash');
+const splashPlaying = !!splashEl && !document.documentElement.classList.contains('no-splash');
+if (splashEl && !splashPlaying) splashEl.remove();
+// Tap anywhere to skip: theme.js listens from the very first moment and fades the splash right away.
+const splashSkipped = new Promise((r) => {
+  if (window.myBudgetSplashSkipped) r();
+  else addEventListener('splashskip', () => r(), { once: true });
+});
 async function splashTime() {
-  await new Promise((r) => setTimeout(r, Math.max(0, SPLASH_MS - performance.now())));
-  // Let the arrow and sparkle finish if the phone ran them slowly (but don't wait past the cap).
-  const el = document.getElementById('splash');
-  const moving = el ? el.querySelector('svg').getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {})) : [];
-  const cap = new Promise((r) => setTimeout(r, Math.max(0, SPLASH_MAX_MS - performance.now())));
-  await Promise.race([Promise.all(moving), cap]);
+  if (!splashPlaying) return;
+  const played = (async () => {
+    await new Promise((r) => setTimeout(r, Math.max(0, SPLASH_MS - performance.now())));
+    // Let every step finish if the phone ran them slowly (but never wait past the cap).
+    const moving = splashEl.isConnected
+      ? splashEl.getAnimations({ subtree: true }).filter((a) => a.animationName !== 'splashAway').map((a) => a.finished.catch(() => {}))
+      : [];
+    const cap = new Promise((r) => setTimeout(r, Math.max(0, SPLASH_MAX_MS - performance.now())));
+    await Promise.race([Promise.all(moving), cap]);
+  })();
+  await Promise.race([played, splashSkipped]);
 }
 function hideSplash() {
-  const el = document.getElementById('splash');
-  if (!el) return;
-  el.classList.add('out');
-  setTimeout(() => el.remove(), 320);
+  if (!splashEl?.isConnected) return;
+  splashEl.classList.add('out'); // already fading if it was skipped
+  setTimeout(() => splashEl.remove(), 320);
 }
 
 // Start: open the device storage (moving old data across safely), ask the phone to keep it, then go.

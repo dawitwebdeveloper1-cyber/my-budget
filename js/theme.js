@@ -37,6 +37,33 @@
 
   var current = read();
   apply(current);
+
+  // The opening splash plays only when the app first opens, not again in the same session
+  // (e.g. a refresh after an update). Switching back to the app never reloads it anyway.
+  try {
+    if (sessionStorage.getItem('mybudget.splashShown')) root.classList.add('no-splash');
+    else sessionStorage.setItem('mybudget.splashShown', '1');
+  } catch (e) { /* storage blocked: just play it */ }
+
+  // Tap anywhere to skip the splash. Listening here (before anything draws) means even a tap in the
+  // very first moment works. The tap only skips; it doesn't also press anything underneath.
+  // js/app.js sees window.myBudgetSplashSkipped (or the 'splashskip' event) and carries on.
+  document.addEventListener('pointerdown', function (e) {
+    var s = document.getElementById('splash');
+    if (!s || s.classList.contains('out') || root.classList.contains('no-splash')) return;
+    e.preventDefault();
+    window.myBudgetSplashSkipped = true;
+    s.classList.add('out');
+    window.dispatchEvent(new Event('splashskip'));
+    // The same tap's finger-lift must not press a button on the screen appearing underneath.
+    var until = Date.now() + 700;
+    var swallow = function (ev) {
+      if (Date.now() > until) { document.removeEventListener('click', swallow, true); return; }
+      ev.preventDefault(); ev.stopPropagation();
+      document.removeEventListener('click', swallow, true);
+    };
+    document.addEventListener('click', swallow, true);
+  }, true);
   // "Auto" follows the phone when it switches between light and dark.
   if (dark) {
     var onChange = function () { if (current.mode === 'auto') fade(function () { apply(current); }); };

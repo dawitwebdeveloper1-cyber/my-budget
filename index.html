@@ -25,29 +25,50 @@
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
-  <!-- Opening splash: the Upswing logo (same shapes as icons/icon.svg). The arrow swings up into place,
-       then the sparkle fades in, and after about a second it fades away for good (js/app.js removes it).
-       It never takes taps: pointer-events are off from the start. -->
+  <!-- Opening splash (about 3 s, first open only; tap anywhere to skip). js/app.js removes it when done.
+       0–0.7 s   whip pan left → right past faint "$" signs, with green speed streaks; one small jolt on landing
+       0.8–1.95 s slow push-in while the swoosh draws itself, then the arrowhead
+       1.95–2.3 s the sparkle spins and grows in, with a burst of 8 rays
+       2.35–3.05 s a soft shine sweeps across the logo once
+       The logo is the real Upswing icon (the same shapes and colours as the app icon). -->
   <div id="splash" aria-hidden="true">
-    <svg class="splash-logo" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="splash-bg" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#FBF7EE"/>
-          <stop offset="1" stop-color="#E8DDC8"/>
-        </linearGradient>
-        <linearGradient id="splash-swoosh" x1="20" y1="72" x2="80" y2="28" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stop-color="#1F3D2E"/>
-          <stop offset="0.6" stop-color="#3F7A57"/>
-          <stop offset="1" stop-color="#D9822F"/>
-        </linearGradient>
-      </defs>
-      <rect width="100" height="100" rx="22" fill="url(#splash-bg)"/>
-      <g class="splash-arrow">
-        <path class="splash-swoosh" d="M22 72 C38 72 46 42 74 32" stroke="url(#splash-swoosh)" stroke-width="11" stroke-linecap="round" fill="none" pathLength="100"/>
-        <path class="splash-head" d="M60 25 L77 31 L70 47" stroke="#D9822F" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-      </g>
-      <path class="splash-sparkle" d="M30 22 L32 28 L38 30 L32 32 L30 38 L28 32 L22 30 L28 28 Z" fill="#D9822F"/>
-    </svg>
+    <div class="splash-streaks">
+      <i></i><i></i><i></i><i></i><i></i><i></i>
+    </div>
+    <div class="splash-jolt">
+      <div class="splash-push">
+        <div class="splash-world">
+          <span class="splash-dollar d1">$</span>
+          <span class="splash-dollar d2">$</span>
+          <span class="splash-dollar d3">$</span>
+          <span class="splash-dollar d4">$</span>
+          <div class="splash-tile">
+            <svg class="splash-logo" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="splash-bg" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#FBF7EE"/>
+                  <stop offset="1" stop-color="#E8DDC8"/>
+                </linearGradient>
+                <linearGradient id="splash-swoosh" x1="20" y1="72" x2="80" y2="28" gradientUnits="userSpaceOnUse">
+                  <stop offset="0" stop-color="#1F3D2E"/>
+                  <stop offset="0.6" stop-color="#3F7A57"/>
+                  <stop offset="1" stop-color="#D9822F"/>
+                </linearGradient>
+              </defs>
+              <rect width="100" height="100" fill="url(#splash-bg)"/>
+              <path class="splash-swoosh" d="M22 72 C38 72 46 42 74 32" stroke="url(#splash-swoosh)" stroke-width="11" stroke-linecap="round" fill="none" pathLength="100"/>
+              <path class="splash-head" d="M60 25 L77 31 L70 47" stroke="#D9822F" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" fill="none" pathLength="100"/>
+              <g class="splash-rays" stroke="#D9822F" stroke-width="2.2" stroke-linecap="round">
+                <path d="M30 16 V11"/><path d="M39.9 20.1 L43.4 16.6"/><path d="M44 30 H49"/><path d="M39.9 39.9 L43.4 43.4"/>
+                <path d="M30 44 V49"/><path d="M20.1 39.9 L16.6 43.4"/><path d="M16 30 H11"/><path d="M20.1 20.1 L16.6 16.6"/>
+              </g>
+              <path class="splash-sparkle" d="M30 22 L32 28 L38 30 L32 32 L30 38 L28 32 L22 30 L28 28 Z" fill="#D9822F"/>
+            </svg>
+            <i class="splash-shine"></i>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
   <div id="app">
     <noscript>My Budget needs JavaScript turned on.</noscript>
