@@ -4,6 +4,7 @@
 import { assertCents, sumCents, formatCents } from './money.js';
 import { checked, receiptMatches, periodTotals, spendCents, isSpending } from './calc.js';
 import { weekOf, shiftWeek, parseStamp } from './dates.js';
+import { resolveLimit, baseLabel } from './percent.js';
 
 // ---------- Parsing ----------
 
@@ -146,7 +147,6 @@ export function categoryBudgets(state, period, now) {
   const totals = periodTotals(state.entries, period, now);
   const spentA = new Map(totals.byCategory.map((c) => [c.category, c.value]));
   const adjustments = (state.adjustments ?? []).filter((a) => a.month === period.start);
-  const limits = state.limits ?? {};
   const names = [...state.categories.expense];
   for (const c of spentA.keys()) if (!names.includes(c)) names.push(c);
 
@@ -155,18 +155,21 @@ export function categoryBudgets(state, period, now) {
     .sort((a, b) => (a.at < b.at ? -1 : 1));
 
   const rows = names.map((category) => {
-    const limit = Number.isSafeInteger(limits[category]) ? limits[category] : null;
+    // A $ amount, or a percent worked out from this month's income (see percent.js)
+    const resolved = resolveLimit(state, category, period, now);
+    const limit = resolved.limit;
+    const pct = resolved.rule ? { rule: resolved.rule, result: resolved.result } : null; // a percent budget's rule
     const spentWayA = totals.categoriesOk ? (spentA.get(category) ?? 0) : NaN;
     const mine = live.filter((e) => e.category === category);
     const spentWayB = sumCents(mine.map(spendCents));
     const spent = checked(spentWayA, spentWayB);
-    if (limit === null) return { category, limit: null, spent };
+    if (limit === null) return { category, limit: null, spent, pct };
 
     const adjIn = adjustments.filter((a) => a.to === category);
     const adjOut = adjustments.filter((a) => a.from === category);
     const effective = limit + sumCents(adjIn.map((a) => a.cents)) - sumCents(adjOut.map((a) => a.cents));
     const lines = [
-      { label: `${category} limit`, cents: limit, neutral: true },
+      { label: pct ? `${category} limit (${formatPercent(pct.rule.bp)} of ${baseLabel(state, pct.rule.base)})` : `${category} limit`, cents: limit, neutral: true },
       ...adjIn.map((a) => ({ label: `Covered from ${a.from}`, cents: a.cents, neutral: true })),
       ...adjOut.map((a) => ({ label: `Moved to ${a.to}`, cents: -a.cents, neutral: true })),
       ...mine.map((e) => ({ label: e.type === 'refund' ? `Refund: ${e.name}` : e.name, at: e.at, cents: -spendCents(e) })),
@@ -178,7 +181,7 @@ export function categoryBudgets(state, period, now) {
     const receipt = { title: category, totalLabel: rem.ok && rem.value < 0 ? 'Over by' : 'Left to spend', lines };
     const ok = rem.ok && receiptMatches(receipt, rem.value);
     return {
-      category, limit, effective, spent,
+      category, limit, effective, spent, pct,
       ok, value: ok ? rem.value : null, receipt: ok ? receipt : null,
       over: ok && rem.value < 0 ? -rem.value : 0,
       percent: ok && effective > 0 ? Math.floor((spent.value * 100) / effective) : (ok && spent.value > 0 ? 100 : 0),

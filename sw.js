@@ -1,7 +1,7 @@
 // Lets the app open with no internet. Only caches the app's own files – never your data.
 // Network first, so updates published to GitHub show up the next time you open the app online.
 
-const CACHE = 'my-budget-v23';
+const CACHE = 'my-budget-v24';
 const FILES = [
   './',
   './index.html',
@@ -60,7 +60,7 @@ const FILES = [
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
   './icons/icon-maskable-512.png',
-  './icons/icon.svg',
+  './favicon.png',
 ];
 
 self.addEventListener('install', (event) => {

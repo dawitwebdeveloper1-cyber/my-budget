@@ -1,115 +1,129 @@
-// Draws the My Budget app icon: four rounded bars rising across the bottom with a zig-zag
-// trend line climbing over them to a dot. Writes icons/icon.svg and the PNG sizes.
-// The PNGs are drawn directly from the same shapes (no outside tools needed).
+// Makes the PNG app icons from icons/icon.svg ("Upswing"), without changing the design.
+// The SVG is used exactly as given; this script draws the same shapes and gradients as pixels
+// (no outside tools), with 6×6 samples per pixel for smooth edges.
+//   node tools/make-icons.mjs
 import { deflateSync, crc32 } from 'node:zlib';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const out = resolve(import.meta.dirname, '..', 'icons');
-mkdirSync(out, { recursive: true });
+const root = resolve(import.meta.dirname, '..');
+const svgText = readFileSync(resolve(root, 'icons', 'icon.svg'), 'utf8');
 
-// ---------- Design (on a 512 × 512 grid) ----------
-const C = {
-  bg: '#2F4A3A',      // Calm forest: the app's deep forest green
-  bar: '#5E8069',     // lighter forest bars
-  line: '#F4F2EC',    // the app's warm cream background, for the rising line and dot
+// ---------- The SVG's shapes (viewBox 0 0 100 100) ----------
+// Checked against icons/icon.svg below, so the PNGs can never drift from it.
+const SHAPES = {
+  bg: { stops: [[0, '#FBF7EE'], [1, '#E8DDC8']] },                     // top → bottom
+  swoosh: { d: 'M22 72 C38 72 46 42 74 32', curve: [[22, 72], [38, 72], [46, 42], [74, 32]], width: 11,
+    grad: { from: [20, 72], to: [80, 28], stops: [[0, '#1F3D2E'], [0.6, '#3F7A57'], [1, '#D9822F']] } },
+  arrow: { d: 'M60 25 L77 31 L70 47', points: [[60, 25], [77, 31], [70, 47]], width: 11, colour: '#D9822F' },
+  star: { d: 'M30 22 L32 28 L38 30 L32 32 L30 38 L28 32 L22 30 L28 28 Z',
+    points: [[30, 22], [32, 28], [38, 30], [32, 32], [30, 38], [28, 32], [22, 30], [28, 28]], colour: '#D9822F' },
 };
-const SIZE = 512;
-const CORNER = 112;
-const BARS = [ // x, top y, width — short, taller, medium, tallest
-  { x: 86, y: 330, w: 64 },
-  { x: 178, y: 250, w: 64 },
-  { x: 270, y: 290, w: 64 },
-  { x: 362, y: 200, w: 64 },
-];
-const BAR_BOTTOM = 420;
-const BAR_R = 20;
-const LINE = [[100, 300], [196, 206], [280, 250], [392, 124]];
-const LINE_W = 40;
-const HALO_W = LINE_W + 22; // a band of background around the line keeps it crisp over the bars
-const DOT_R = 33;
-const DOT = LINE[LINE.length - 1];
-
-// ---------- SVG ----------
-function svg({ rounded = true } = {}) {
-  const pts = LINE.map(([x, y]) => `${x},${y}`).join(' ');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SIZE} ${SIZE}" width="${SIZE}" height="${SIZE}">
-  <title>My Budget</title>
-  <rect width="${SIZE}" height="${SIZE}" rx="${rounded ? CORNER : 0}" fill="${C.bg}"/>
-  ${BARS.map((b) => `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${BAR_BOTTOM - b.y}" rx="${BAR_R}" fill="${C.bar}"/>`).join('\n  ')}
-  <polyline points="${pts}" fill="none" stroke="${C.bg}" stroke-width="${HALO_W}" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="${DOT[0]}" cy="${DOT[1]}" r="${DOT_R + (HALO_W - LINE_W) / 2}" fill="${C.bg}"/>
-  <polyline points="${pts}" fill="none" stroke="${C.line}" stroke-width="${LINE_W}" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="${DOT[0]}" cy="${DOT[1]}" r="${DOT_R}" fill="${C.line}"/>
-</svg>
-`;
+for (const s of [SHAPES.swoosh, SHAPES.arrow, SHAPES.star]) {
+  if (!svgText.includes(`d="${s.d}"`)) throw new Error(`icons/icon.svg changed: "${s.d}" not found. Update this script to match.`);
 }
+for (const c of ['#FBF7EE', '#E8DDC8', '#1F3D2E', '#3F7A57', '#D9822F']) if (!svgText.includes(c)) throw new Error(`icons/icon.svg is missing ${c}`);
 
-// ---------- Drawing the same shapes as pixels ----------
+// ---------- Colour helpers ----------
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-const RGB = { bg: hex(C.bg), bar: hex(C.bar), line: hex(C.line) };
-
-function roundRectDist(px, py, x, y, w, h, r) {
-  const cx = x + w / 2;
-  const cy = y + h / 2;
-  const qx = Math.abs(px - cx) - (w / 2 - r);
-  const qy = Math.abs(py - cy) - (h / 2 - r);
-  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+function gradient(stops, t) {
+  const tt = Math.min(1, Math.max(0, t));
+  for (let i = 1; i < stops.length; i++) {
+    const [o1, c1] = stops[i - 1];
+    const [o2, c2] = stops[i];
+    if (tt <= o2) {
+      const k = o2 === o1 ? 0 : (tt - o1) / (o2 - o1);
+      const a = hex(c1);
+      const b = hex(c2);
+      return a.map((v, j) => v + (b[j] - v) * k);
+    }
+  }
+  return hex(stops.at(-1)[1]);
 }
 
+// ---------- Geometry ----------
 function segDist(px, py, [ax, ay], [bx, by]) {
   const dx = bx - ax;
   const dy = by - ay;
   const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
-
-function lineDist(px, py) {
-  let d = Infinity;
-  for (let i = 0; i < LINE.length - 1; i++) d = Math.min(d, segDist(px, py, LINE[i], LINE[i + 1]));
-  return d;
+// The curve as many short straight pieces (its round ends and joins come from the distance test).
+const curvePts = (() => {
+  const [p0, p1, p2, p3] = SHAPES.swoosh.curve;
+  const out = [];
+  for (let i = 0; i <= 400; i++) {
+    const t = i / 400;
+    const u = 1 - t;
+    out.push([0, 1].map((k) => u * u * u * p0[k] + 3 * u * u * t * p1[k] + 3 * u * t * t * p2[k] + t * t * t * p3[k]));
+  }
+  return out;
+})();
+const polyDist = (px, py, pts) => { let d = Infinity; for (let i = 0; i < pts.length - 1; i++) d = Math.min(d, segDist(px, py, pts[i], pts[i + 1])); return d; };
+// Quick test first: is the point anywhere near the shape's box (plus half the stroke)?
+const box = (pts, pad) => { const xs = pts.map((p) => p[0]); const ys = pts.map((p) => p[1]); return [Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) + pad, Math.max(...ys) + pad]; };
+const inBox = (x, y, b) => x >= b[0] && y >= b[1] && x <= b[2] && y <= b[3];
+function inside(px, py, pts) {
+  let c = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i];
+    const [xj, yj] = pts[j];
+    if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
 }
 
-// Colour at a point in 512-space; returns [r,g,b,a]
-function sample(x, y, rounded) {
-  if (rounded && roundRectDist(x, y, 0, 0, SIZE, SIZE, CORNER) > 0) return [0, 0, 0, 0];
-  let c = RGB.bg;
-  for (const b of BARS) if (roundRectDist(x, y, b.x, b.y, b.w, BAR_BOTTOM - b.y, BAR_R) <= 0) c = RGB.bar;
-  const ld = lineDist(x, y);
-  const dd = Math.hypot(x - DOT[0], y - DOT[1]);
-  if (ld <= HALO_W / 2 || dd <= DOT_R + (HALO_W - LINE_W) / 2) c = RGB.bg;
-  if (ld <= LINE_W / 2 || dd <= DOT_R) c = RGB.line;
-  return [...c, 255];
+// Colour at a point in the 0–100 space. art: where the artwork is drawn (scaled for maskable icons).
+function sample(x, y, artScale) {
+  let c = gradient(SHAPES.bg.stops, y / 100); // background always fills the whole square
+  const ax = 50 + (x - 50) / artScale;
+  const ay = 50 + (y - 50) / artScale;
+  const { swoosh, arrow, star } = SHAPES;
+  if (inBox(ax, ay, BOX.swoosh) && nearCurve(ax, ay) <= swoosh.width / 2) {
+    const [fx, fy] = swoosh.grad.from;
+    const [tx, ty] = swoosh.grad.to;
+    const vx = tx - fx;
+    const vy = ty - fy;
+    c = gradient(swoosh.grad.stops, ((ax - fx) * vx + (ay - fy) * vy) / (vx * vx + vy * vy));
+  }
+  if (inBox(ax, ay, BOX.arrow) && polyDist(ax, ay, arrow.points) <= arrow.width / 2) c = hex(arrow.colour);
+  if (inBox(ax, ay, BOX.star) && inside(ax, ay, star.points)) c = hex(star.colour);
+  return c;
 }
 
-// size: output pixels. rounded: transparent corners. scale: shrink artwork inside (for maskable icons).
-function draw(size, { rounded = false, scale = 1 } = {}) {
-  const ss = 4;
+const BOX = { swoosh: box(curvePts, 6), arrow: box(SHAPES.arrow.points, 6), star: box(SHAPES.star.points, 0) };
+// The curve in 20 coarse pieces: only the few near the point are measured exactly.
+const COARSE = 20;
+function nearCurve(x, y) {
+  let best = Infinity;
+  const per = (curvePts.length - 1) / COARSE;
+  for (let i = 0; i < COARSE; i++) {
+    const a = curvePts[Math.round(i * per)];
+    const b = curvePts[Math.round((i + 1) * per)];
+    if (segDist(x, y, a, b) > 8) continue; // far from this stretch of the curve
+    for (let k = Math.round(i * per); k < Math.round((i + 1) * per); k++) best = Math.min(best, segDist(x, y, curvePts[k], curvePts[k + 1]));
+  }
+  return best;
+}
+
+function draw(size, { artScale = 1 } = {}) {
+  const ss = 6;
   const raw = Buffer.alloc(size * (size * 4 + 1));
-  const k = SIZE / size;
   for (let py = 0; py < size; py++) {
     raw[py * (size * 4 + 1)] = 0;
     for (let px = 0; px < size; px++) {
-      const acc = [0, 0, 0, 0];
+      const acc = [0, 0, 0];
       for (let sy = 0; sy < ss; sy++) {
         for (let sx = 0; sx < ss; sx++) {
-          let x = (px + (sx + 0.5) / ss) * k;
-          let y = (py + (sy + 0.5) / ss) * k;
-          // maskable: artwork scaled toward the centre, background fills the rest
-          x = SIZE / 2 + (x - SIZE / 2) / scale;
-          y = SIZE / 2 + (y - SIZE / 2) / scale;
-          const inside = x >= 0 && y >= 0 && x <= SIZE && y <= SIZE;
-          const c = inside ? sample(x, y, rounded) : [...RGB.bg, 255];
-          // premultiply so transparent corners blend cleanly
-          acc[0] += c[0] * c[3]; acc[1] += c[1] * c[3]; acc[2] += c[2] * c[3]; acc[3] += c[3];
+          const c = sample(((px + (sx + 0.5) / ss) * 100) / size, ((py + (sy + 0.5) / ss) * 100) / size, artScale);
+          acc[0] += c[0]; acc[1] += c[1]; acc[2] += c[2];
         }
       }
       const o = py * (size * 4 + 1) + 1 + px * 4;
-      const a = acc[3];
-      raw[o] = a ? Math.round(acc[0] / a) : 0;
-      raw[o + 1] = a ? Math.round(acc[1] / a) : 0;
-      raw[o + 2] = a ? Math.round(acc[2] / a) : 0;
-      raw[o + 3] = Math.round(a / (ss * ss));
+      raw[o] = Math.round(acc[0] / (ss * ss));
+      raw[o + 1] = Math.round(acc[1] / (ss * ss));
+      raw[o + 2] = Math.round(acc[2] / (ss * ss));
+      raw[o + 3] = 255; // full-bleed, no transparency (the phone rounds the corners itself)
     }
   }
   return png(size, raw);
@@ -132,19 +146,14 @@ function png(size, raw) {
   ]);
 }
 
-// ---------- Write everything ----------
-writeFileSync(resolve(out, 'icon.svg'), svg());
 const files = [
-  // iPhone home screen: square, iOS rounds the corners itself
-  ['apple-touch-icon.png', 180, { rounded: false }],
-  // web app manifest / browser tab: rounded square with clear corners
-  ['icon-192.png', 192, { rounded: true }],
-  ['icon-512.png', 512, { rounded: true }],
-  // Android "maskable": full square, artwork kept inside the safe zone
-  ['icon-maskable-512.png', 512, { rounded: false, scale: 0.8 }],
+  ['icons/apple-touch-icon.png', 180],                     // iPhone home screen
+  ['icons/icon-192.png', 192],                             // web app manifest
+  ['icons/icon-512.png', 512],
+  ['icons/icon-maskable-512.png', 512, { artScale: 0.8 }], // Android: artwork at 80% so nothing is cut off
+  ['favicon.png', 32],                                     // browser tab
 ];
 for (const [name, size, opts] of files) {
-  writeFileSync(resolve(out, name), draw(size, opts));
+  writeFileSync(resolve(root, name), draw(size, opts));
   console.log('wrote', name);
 }
-console.log('wrote icon.svg');

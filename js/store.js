@@ -7,6 +7,7 @@ import { MAX_ENTRY_CENTS } from './money.js';
 import { TYPES } from './calc.js';
 import { FREQS, KINDS } from './recurring.js';
 import { extrasOff, extrasAsBefore, EXTRA_KEYS } from './extras.js';
+import { cleanRule as cleanPercentRule } from './percent.js';
 
 const KEY = 'mybudget.v1';
 
@@ -43,6 +44,7 @@ export function freshState() {
     recurring: [],
     goals: [],
     limits: {},
+    limitRules: {},       // percent budgets: { category: { bp, base } }
     adjustments: [],
     notice: [],           // entry ids added automatically since the last visit
     celebrated: [],       // goals that have had their confetti
@@ -169,7 +171,10 @@ export function cleanGoal(g) {
   if (!g || typeof g !== 'object') return null;
   const name = str(g.name, 60).trim();
   if (!name || !cents(g.targetCents)) return null;
-  return { id: str(g.id, 64) || newId(), name, targetCents: g.targetCents, createdAt: str(g.createdAt, 40) };
+  const out = { id: str(g.id, 64) || newId(), name, targetCents: g.targetCents, createdAt: str(g.createdAt, 40) };
+  const rule = cleanPercentRule(g.targetRule); // a target set as "% of" something (targetCents keeps the latest amount)
+  if (rule) out.targetRule = rule;
+  return out;
 }
 
 export function cleanState(raw) {
@@ -184,6 +189,10 @@ export function cleanState(raw) {
       const names = [...new Set(list.map((c) => str(c, 40).trim()).filter(Boolean))];
       if (names.length) s.categories[kind] = names;
     }
+  }
+  // Percent budgets: { category: { bp, base: { type, ref } } } (the $ limit, if any, stays as the fallback)
+  if (raw.limitRules && typeof raw.limitRules === 'object') {
+    for (const [k, r] of Object.entries(raw.limitRules).slice(0, 100)) { const c = cleanPercentRule(r); if (c) s.limitRules[str(k, 40)] = c; }
   }
   if (raw.limits && typeof raw.limits === 'object') {
     for (const [k, v] of Object.entries(raw.limits)) if (Number.isSafeInteger(v) && v >= 0 && v <= MAX_ENTRY_CENTS) s.limits[str(k, 40)] = v;

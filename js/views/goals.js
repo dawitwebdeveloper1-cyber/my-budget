@@ -9,6 +9,9 @@ import { money, howButton, bar, receiptBody, UNVERIFIED, emptyState } from '../c
 import { reducedMotion } from '../motion.js';
 import { goalForecast, forecastText } from '../decide.js';
 import { openShareCard } from '../sharecard.js';
+import { amountOrPercent, pickerState, validate, percentSaveCheck } from '../sheets/percentpicker.js';
+import { baseLabel, percentProblem, percentOver } from '../percent.js';
+import { onHold, holdMenu } from '../ui.js';
 
 export function renderGoals(now, animate = false) {
   const st = app.state;
@@ -20,16 +23,25 @@ export function renderGoals(now, animate = false) {
   const goalRows = st.goals.map((g) => {
     const p = goalProgress(g, st.entries, now);
     const autoBp = (st.settings.autoSave ?? []).find((a) => a.goalId === g.id)?.bp ?? 0;
-    return h('button', { class: 'goal', onClick: (e) => openGoalSheet(g, e.currentTarget) },
+    const el = h('button', { class: 'goal', onClick: (e) => openGoalSheet(g, e.currentTarget) },
       h('div', { class: 'goal-top' },
         h('span', { class: 'goal-name' }, g.name),
         p.reached ? h('span', { class: 'badge' }, 'Reached') : autoBp ? h('span', { class: 'badge' }, `Auto-save ${formatPercent(autoBp)}`) : null),
       p.ok
-        ? [h('div', { class: 'goal-amts' }, h('span', { class: 'num' }, formatCents(p.value)), h('span', { class: 'faint' }, ` of ${formatCents(g.targetCents)}`)),
+        ? [h('div', { class: 'goal-amts' }, h('span', { class: 'num' }, formatCents(p.value)), h('span', { class: 'faint' }, ` of ${formatCents(g.targetCents)}`),
+          g.targetRule ? h('span', { class: 'faint small' }, ` (${formatPercent(g.targetRule.bp)} of ${baseLabel(st, g.targetRule.base)})`) : null),
           bar(p.percent, { gold: true, fill }),
           h('div', { class: 'goal-foot faint' }, p.reached ? 'Goal reached' : `${p.percent}% · ${formatCents(p.toGo)} to go`),
           p.reached ? null : h('div', { class: 'goal-eta' }, forecastText(goalForecast(st, g, now)) ?? '')]
         : h('p', { class: 'unverified' }, UNVERIFIED));
+    // Press and hold: edit, or switch the target between a $ amount and a percent.
+    onHold(el, () => holdMenu(el, [
+      { label: 'Edit', icon: 'edit', run: () => openGoalSheet(g, null, 0, g.targetRule ? 'percent' : 'amount') },
+      g.targetRule
+        ? { label: 'Switch to $ amount', icon: 'repeat', run: () => change((s) => { const x = s.goals.find((y) => y.id === g.id); if (x) delete x.targetRule; }, `${g.name}: target is now ${formatCents(g.targetCents)}`) }
+        : { label: 'Switch to % of', icon: 'repeat', run: () => openGoalSheet(g, null, 0, 'percent') },
+    ]));
+    return el;
   });
   const goals = h('section', { class: `card sage${rv}` },
     h('h2', {}, 'Savings goals'),
@@ -40,12 +52,29 @@ export function renderGoals(now, animate = false) {
   const b = categoryBudgets(st, period, now);
   const limited = b.rows.filter((r) => r.limit !== null);
   const free = b.rows.filter((r) => r.limit === null);
-  const budgetRows = limited.map((r) => h('button', { class: 'budget', onClick: (e) => openBudgetSheet(r.category, e.currentTarget) },
+  const pctNote = (r) => (r.pct ? ` · ${formatPercent(r.pct.rule.bp)} of ${baseLabel(st, r.pct.rule.base)}` : '');
+  const budgetRows = limited.map((r) => budgetHold(h('button', { class: 'budget', onClick: (e) => openBudgetSheet(r.category, e.currentTarget) },
     h('div', { class: 'goal-top' },
       h('span', {}, r.category),
       r.ok ? (r.over > 0 ? h('span', { class: 'num out' }, `Over by ${formatCents(r.over)}`) : h('span', { class: 'num' }, `${formatCents(r.value)} left`)) : h('span', { class: 'unverified' }, 'Hidden')),
     r.ok ? bar(r.percent, { over: r.over > 0, fill }) : null,
-    r.ok ? h('div', { class: 'goal-foot faint' }, `${formatCents(r.spent.value)} of ${formatCents(r.effective)}${r.effective !== r.limit ? ' (this month)' : ''}`) : null));
+    r.ok ? h('div', { class: 'goal-foot faint' }, `${formatCents(r.spent.value)} of ${formatCents(r.effective)}${r.effective !== r.limit ? ' (this month)' : ''}${pctNote(r)}`) : null), r));
+
+  // Press and hold a budget: edit, or switch between a $ amount and a percent.
+  function budgetHold(el, r) {
+    onHold(el, () => holdMenu(el, [
+      { label: 'Edit', icon: 'edit', run: () => openBudgetSheet(r.category) },
+      r.pct
+        ? { label: 'Switch to $ amount', icon: 'repeat', run: () => change((s) => {
+          if (r.limit !== null) s.limits[r.category] = r.limit; // keeps this month's amount
+          delete s.limitRules[r.category];
+        }, r.limit !== null ? `${r.category}: ${formatCents(r.limit)} a month` : `${r.category}: back to a $ amount`) }
+        : { label: 'Switch to % of', icon: 'repeat', run: () => openBudgetSheet(r.category, null, 'percent') },
+    ]));
+    return el;
+  }
+  // The gentle note: percent budgets of the same base adding up to more than 100%
+  const over = percentOver(st);
 
   const total = limited.length && b.total.ok
     ? h('div', { class: 'budget-total' },
@@ -58,18 +87,23 @@ export function renderGoals(now, animate = false) {
   const budgets = h('section', { class: `card peach${rv}` },
     h('h2', {}, 'Category budgets'),
     total,
+    over.map((o) => h('p', { class: 'faint small-note pct-over' }, o.text)),
     limited.length ? h('div', { class: 'goal-list' }, budgetRows) : emptyState('leaf', 'No limits yet', 'Tap a category below to give it a monthly limit.'),
-    free.length ? h('div', { class: 'free-list' }, free.map((r) => h('button', { class: 'row', onClick: (e) => openBudgetSheet(r.category, e.currentTarget) },
+    free.length ? h('div', { class: 'free-list' }, free.map((r) => budgetHold(h('button', { class: 'row', onClick: (e) => openBudgetSheet(r.category, e.currentTarget) },
       h('span', { class: 'name' }, h('span', {}, r.category)),
-      h('span', { class: 'faint small' }, r.spent.ok && r.spent.value ? `${formatCents(r.spent.value)} spent · Set a limit` : 'Set a limit')))) : null);
+      h('span', { class: 'faint small' }, r.pct ? `${formatPercent(r.pct.rule.bp)} of ${baseLabel(st, r.pct.rule.base)} · waiting for income`
+        : r.spent.ok && r.spent.value ? `${formatCents(r.spent.value)} spent · Set a limit` : 'Set a limit')), r))) : null);
 
   return [goals, budgets];
 }
 
 // ---------- Goal sheet ----------
-export function openGoalSheet(goal, from = null, prefill = 0) {
+// startMode 'amount' | 'percent': open straight on the target, set to that kind (from press-and-hold).
+export function openGoalSheet(goal, from = null, prefill = 0, startMode = null) {
   const st = app.state;
   const d = { name: goal?.name ?? '', target: goal ? centsToInput(goal.targetCents) : '', add: '', pct: '' };
+  const dt = pickerState({ cents: goal?.targetCents ?? null, rule: goal?.targetRule });
+  if (goal && startMode) dt.mode = startMode;
   let errors = {};
   const sheet = openSheet(goal ? goal.name : 'New goal', () => view(), { from });
 
@@ -125,8 +159,7 @@ export function openGoalSheet(goal, from = null, prefill = 0) {
     return [
       h('label', { class: 'field' }, h('span', {}, 'Name'), h('input', { class: 'input', maxlength: 60, placeholder: 'e.g. New shoes', value: d.name, onInput: (e) => { d.name = e.target.value; } })),
       errors.name ? h('p', { class: 'error' }, errors.name) : null,
-      h('label', { class: 'field' }, h('span', {}, 'Target amount'),
-        h('div', { class: 'money-input' }, h('span', { class: 'cur' }, '$'), h('input', { class: 'input', inputmode: 'decimal', placeholder: '150.00', value: d.target, onInput: (e) => { d.target = e.target.value; } }))),
+      amountOrPercent(dt, { name: d.name.trim() || 'Goal', word: 'target', self: goal ? { type: 'goal', ref: goal.id } : null, amountLabel: 'Target amount', placeholder: '150.00' }),
       errors.target ? h('p', { class: 'error' }, errors.target) : null,
       h('div', { class: 'actions' }, h('button', { class: 'btn primary', onClick: saveGoal }, goal ? 'Save changes' : 'Create goal')),
     ];
@@ -134,11 +167,19 @@ export function openGoalSheet(goal, from = null, prefill = 0) {
 
   function saveGoal() {
     errors = {};
-    const target = parseAmount(d.target);
+    // A $ target, or a percent of something (its amount is worked out now, and kept up to date)
+    const v = validate(dt);
+    let target = v.ok ? v.cents : null;
+    let rule = null;
+    if (!v.ok) errors.target = v.error;
+    else if (v.rule) {
+      const can = percentSaveCheck(v.rule);
+      if (!can.ok) errors.target = can.error;
+      else { target = can.result.value; rule = v.rule; }
+    }
     if (!d.name.trim()) errors.name = 'Give it a name';
-    if (target === null) errors.target = 'Enter a target, like 150';
     if (Object.keys(errors).length) { sheet.setContent(editForm()); return; }
-    const g = cleanGoal({ id: goal?.id ?? newId(), name: d.name.trim(), targetCents: target, createdAt: goal?.createdAt ?? new Date().toISOString() });
+    const g = cleanGoal({ id: goal?.id ?? newId(), name: d.name.trim(), targetCents: target, createdAt: goal?.createdAt ?? new Date().toISOString(), targetRule: rule });
     change((s) => {
       if (goal) {
         s.goals = s.goals.map((x) => (x.id === g.id ? g : x));
@@ -179,6 +220,7 @@ export function openGoalSheet(goal, from = null, prefill = 0) {
 
   // A bigger-than-usual paycheck: start with the extra filled in.
   if (goal && prefill) { d.add = centsToInput(prefill).replace(/\.00$/, ''); sheet.setContent(view()); }
+  if (goal && startMode) { sheet.setTitle('Edit goal'); sheet.setContent(editForm()); }
 
   function confirmDelete() {
     const p = goalProgress(goal, app.state.entries, nowStamp());
@@ -198,12 +240,13 @@ export function openGoalSheet(goal, from = null, prefill = 0) {
 }
 
 // ---------- Category budget sheet ----------
-function openBudgetSheet(category, from = null) {
+export function openBudgetSheet(category, from = null, startMode = null) {
   const st = app.state;
   const now = nowStamp();
   const period = budgetMonth(now, st.settings.monthStartDay);
   const current = st.limits[category];
-  const d = { limit: Number.isSafeInteger(current) ? centsToInput(current) : '' };
+  const d = pickerState({ cents: Number.isSafeInteger(current) ? current : null, rule: st.limitRules?.[category] });
+  if (startMode) d.mode = startMode;
   let error = null;
   const sheet = openSheet(category, () => view(), { from });
 
@@ -229,20 +272,30 @@ function openBudgetSheet(category, from = null) {
       }
     } else if (row) {
       parts.push(h('p', { class: 'dim' }, `${formatCents(row.spent.value ?? 0)} spent this month. No limit yet.`));
+      // A percent budget waiting for its base (e.g. no income yet this month)
+      if (row.pct?.result && !row.pct.result.ok) parts.push(h('p', { class: 'faint small-note' }, percentProblem(app.state, row.pct.result)));
     }
     parts.push(
-      h('label', { class: 'field' }, h('span', {}, 'Monthly limit (leave empty for no limit)'),
-        h('div', { class: 'money-input' }, h('span', { class: 'cur' }, '$'), h('input', { class: 'input', inputmode: 'decimal', placeholder: 'No limit', value: d.limit, onInput: (e) => { d.limit = e.target.value; } }))),
+      amountOrPercent(d, { name: category, word: 'max', self: { type: 'category', ref: category }, amountLabel: 'Monthly limit (leave empty for no limit)', placeholder: 'No limit' }),
       error ? h('p', { class: 'error' }, error) : null,
       h('div', { class: 'actions' }, h('button', { class: 'btn primary', onClick: saveLimit }, 'Save limit')));
     return parts;
   }
 
   function saveLimit() {
-    const raw = d.limit.trim();
-    const cents = raw === '' ? null : parseAmount(raw);
-    if (raw !== '' && cents === null) { error = 'Enter an amount, like 200'; sheet.setContent(view()); return; }
+    const v = validate(d, { allowEmpty: true });
+    if (!v.ok) { error = v.error; sheet.setContent(view()); return; }
+    if (v.rule) {
+      const can = percentSaveCheck(v.rule);
+      if (!can.ok) { error = can.error; sheet.setContent(view()); return; }
+      change((s) => { s.limitRules = { ...(s.limitRules ?? {}), [category]: v.rule }; },
+        `${category}: max ${formatPercent(v.rule.bp)} of ${baseLabel(app.state, v.rule.base)} (${formatCents(can.result.value)} now)`);
+      sheet.close();
+      return;
+    }
+    const cents = v.cents;
     change((s) => {
+      if (s.limitRules) delete s.limitRules[category];
       if (cents === null) delete s.limits[category];
       else s.limits[category] = cents;
     }, cents === null ? `${category} has no limit` : `${category} limit set to ${formatCents(cents)}`);

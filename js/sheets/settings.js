@@ -20,6 +20,8 @@ import { addToCalendar } from '../calendar.js';
 import { exportBackupNow, openBackupCheck, exportSpreadsheet, openPrivacy } from './backup.js';
 import { LOCK_CHOICES, undoImport } from '../trust.js';
 import { EXTRAS, on } from '../extras.js';
+import { amountOrPercent, pickerState, validate, percentSaveCheck } from './percentpicker.js';
+import { baseLabel } from '../percent.js';
 import { openStory, openFeedback, shareApp } from './about.js';
 import { APP_VERSION, FEEDBACK_EMAIL } from '../config.js';
 
@@ -102,7 +104,8 @@ export function openSettings(openSection = null, from = null) {
     const catList = (kind, title) => h('div', { class: 'field' }, h('span', {}, title),
       h('div', { class: 'rows' }, s.categories[kind].map((c) => h('button', { class: 'row', onClick: () => openCategory(kind, c) },
         h('span', { class: 'name' }, h('span', {}, c)),
-        h('span', { class: 'faint small' }, kind === 'expense' && Number.isSafeInteger(s.limits[c]) ? `limit ${formatCents(s.limits[c])}` : kind === 'income' && c === PAYCHECK ? 'fixed' : ''),
+        h('span', { class: 'faint small' }, kind === 'expense' && s.limitRules?.[c] ? `limit ${formatPercent(s.limitRules[c].bp)} of ${baseLabel(s, s.limitRules[c].base)}`
+            : kind === 'expense' && Number.isSafeInteger(s.limits[c]) ? `limit ${formatCents(s.limits[c])}` : kind === 'income' && c === PAYCHECK ? 'fixed' : ''),
         icon('right')))),
       h('button', { class: 'add-line', onClick: () => openCategory(kind, null) }, icon('plus'), 'Add a category'));
 
@@ -152,13 +155,14 @@ export function openSettings(openSection = null, from = null) {
   function openCategory(kind, name) {
     const s = app.state;
     const fixed = kind === 'income' && name === PAYCHECK;
-    const d = { name: name ?? '', limit: kind === 'expense' && name && Number.isSafeInteger(s.limits[name]) ? centsToInput(s.limits[name]) : '' };
+    const d = { name: name ?? '' };
+    // The limit: a $ amount or "% of" something, the same picker as in Goals → Category budgets.
+    const dl = pickerState({ cents: kind === 'expense' && name && Number.isSafeInteger(s.limits[name]) ? s.limits[name] : null, rule: name ? s.limitRules?.[name] : null });
     const err = h('p', { class: 'error' });
     const cs = openSheet(name ?? 'New category', () => [
       h('label', { class: 'field' }, h('span', {}, 'Name'), h('input', { class: 'input', maxlength: 40, value: d.name, disabled: fixed ? true : null, onInput: (e) => { d.name = e.target.value; } })),
       fixed ? h('p', { class: 'faint small-note' }, 'Paycheck is used for auto-save and the paycheck logger, so it can\'t be renamed.') : null,
-      kind === 'expense' ? h('label', { class: 'field' }, h('span', {}, 'Monthly limit (leave empty for no limit)'),
-        h('div', { class: 'money-input' }, h('span', { class: 'cur' }, '$'), h('input', { class: 'input', inputmode: 'decimal', placeholder: 'No limit', value: d.limit, onInput: (e) => { d.limit = e.target.value; } }))) : null,
+      kind === 'expense' ? amountOrPercent(dl, { name: d.name.trim() || 'This category', word: 'max', self: name ? { type: 'category', ref: name } : null, amountLabel: 'Monthly limit (leave empty for no limit)', placeholder: 'No limit' }) : null,
       err,
       h('div', { class: 'actions' },
         fixed ? null : h('button', { class: 'btn primary', onClick: saveCat }, name ? 'Save' : 'Add category'),
@@ -166,17 +170,23 @@ export function openSettings(openSection = null, from = null) {
     ]);
     function saveCat() {
       const newName = d.name.trim();
-      const raw = d.limit.trim();
-      const cents = raw === '' ? null : parseAmount(raw);
       if (!newName) { err.textContent = 'Give it a name'; return; }
-      if (raw !== '' && cents === null) { err.textContent = 'Enter a limit, like 200'; return; }
       if (newName !== name && s.categories[kind].includes(newName)) { err.textContent = 'You already have a category with that name'; return; }
+      let v = { ok: true, cents: null };
+      if (kind === 'expense') {
+        v = validate(dl, { allowEmpty: true });
+        if (!v.ok) { err.textContent = v.error; return; }
+        if (v.rule) { const can = percentSaveCheck(v.rule); if (!can.ok) { err.textContent = can.error; return; } }
+      }
       change((x) => {
         let final = name;
         if (!name) { addCategory(x, kind, newName); final = newName; } else if (newName !== name) { renameCategory(x, kind, name, newName); final = newName; }
-        if (kind === 'expense') { if (cents === null) delete x.limits[final]; else x.limits[final] = cents; }
-      }, null);
-      cs.close(); saved(); redraw();
+        if (kind !== 'expense') return;
+        if (v.rule) { x.limitRules = { ...(x.limitRules ?? {}), [final]: v.rule }; return; }
+        if (x.limitRules) delete x.limitRules[final];
+        if (v.cents === null) delete x.limits[final]; else x.limits[final] = v.cents;
+      }, 'Saved');
+      cs.close(); redraw();
     }
     function delCat() {
       cs.setTitle(`Delete ${name}?`);

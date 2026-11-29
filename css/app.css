@@ -133,6 +133,16 @@
 :root[data-theme="dark"] .palette[data-p="navy"] .swatch-big { background: #404F97; }
 :root[data-theme="dark"] .palette[data-p="plum"] .swatch-big { background: #634873; }
 
+/* "$ amount" or "% of" picker (budgets and goals) */
+.aop { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 6px; }
+.aop .seg.small { margin-bottom: 4px; }
+.aop .chips { margin: 4px 0 2px; }
+.aop .pct-custom { max-width: 160px; margin-top: 6px; }
+.aop-live { margin-top: 6px; }
+.aop-amount { margin: 4px 0 6px; font-size: 0.9375rem; line-height: 1.45; }
+.aop-amount b { font-size: 1.0625rem; font-weight: 800; }
+.pct-over { margin: 0 0 10px; }
+
 /* Switching palette or mode fades smoothly instead of flashing (about 0.3s). */
 html.theme-fade, html.theme-fade * {
   transition: background-color .3s var(--ease), color .3s var(--ease), border-color .3s var(--ease), fill .3s var(--ease), stroke .3s var(--ease), box-shadow .3s var(--ease) !important;

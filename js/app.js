@@ -20,6 +20,7 @@ import { needsSetup, renderSetup } from './views/setup.js';
 import { sampleState } from './sample.js';
 import { lockDelayMs } from './trust.js';
 import { on } from './extras.js';
+import { refreshGoalTargets } from './percent.js';
 import { openShareCard, milestoneOf } from './sharecard.js';
 import { whatsNewDue, openWhatsNew } from './sheets/about.js';
 import { openSettings } from './sheets/settings.js';
@@ -46,6 +47,8 @@ function render(animate = false) {
     return;
   }
   const period = budgetMonth(now, app.state.settings.monthStartDay);
+  // Goals set as "% of" something follow this month's amount (e.g. a new paycheck just landed).
+  if (refreshGoalTargets(app.state, period, now)) persist();
   const screen = {
     home: () => renderHome(now, animate),
     activity: () => renderActivity(now, animate),

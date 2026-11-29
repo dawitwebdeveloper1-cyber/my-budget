@@ -211,12 +211,27 @@ export function renameCategory(state, kind, from, to) {
   for (const r of state.recurring) if (r.type === type && r.category === from) r.category = name;
   if (kind === 'expense') {
     if (from in state.limits) { state.limits[name] = state.limits[from]; delete state.limits[from]; }
+    if (state.limitRules?.[from]) { state.limitRules[name] = state.limitRules[from]; delete state.limitRules[from]; }
     for (const a of state.adjustments) {
       if (a.from === from) a.from = name;
       if (a.to === from) a.to = name;
     }
   }
+  // Percent budgets and goals that are "% of" this category (or this income source) follow the new name.
+  const baseType = kind === 'expense' ? 'category' : 'source';
+  for (const r of percentRules(state)) if (r.base.type === baseType && r.base.ref === from) r.base.ref = name;
   return true;
+}
+
+// Every percent rule: category budgets and goal targets.
+function percentRules(state) {
+  return [...Object.values(state.limitRules ?? {}), ...state.goals.map((g) => g.targetRule).filter(Boolean)];
+}
+
+// When something a percent is "of" goes away, that budget or goal goes back to its $ amount.
+function dropRulesOf(state, type, ref) {
+  for (const [c, r] of Object.entries(state.limitRules ?? {})) if (r.base.type === type && r.base.ref === ref) delete state.limitRules[c];
+  for (const g of state.goals) if (g.targetRule?.base.type === type && g.targetRule.base.ref === ref) delete g.targetRule;
 }
 
 // Remove a category from the list. Past entries keep their category name.
@@ -224,7 +239,8 @@ export function deleteCategory(state, kind, name) {
   const list = state.categories[kind];
   if (list.length <= 1 || !list.includes(name) || (kind === 'income' && name === PAYCHECK)) return false;
   state.categories[kind] = list.filter((c) => c !== name);
-  if (kind === 'expense') delete state.limits[name];
+  if (kind === 'expense') { delete state.limits[name]; if (state.limitRules) delete state.limitRules[name]; }
+  dropRulesOf(state, kind === 'expense' ? 'category' : 'source', name);
   return true;
 }
 
@@ -237,5 +253,6 @@ export function addCategory(state, kind, name) {
 
 export function deleteGoal(state, goalId) {
   state.goals = state.goals.filter((g) => g.id !== goalId);
+  dropRulesOf(state, 'goal', goalId);
   state.settings.autoSave = (state.settings.autoSave ?? []).filter((p) => p.goalId !== goalId);
 }

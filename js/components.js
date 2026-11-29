@@ -4,6 +4,7 @@ import { formatCents } from './money.js';
 import { formatDateTime } from './dates.js';
 import { receiptMatches } from './calc.js';
 import { hoursPay, formatHours, formatExact, formatPercent } from './budget.js';
+import { percentOf, formatExactCents } from './percent.js';
 import { app } from './state.js';
 import { reducedMotion } from './motion.js';
 
@@ -72,6 +73,7 @@ export function receiptBody(result) {
   if (result?.receipt?.kind === 'ratio') return ratioReceipt(result);
   if (result?.receipt?.kind === 'divide') return divideReceipt(result);
   if (result?.receipt?.kind === 'forecast') return forecastReceipt(result);
+  if (result?.receipt?.kind === 'percent') return percentReceipt(result);
   if (!result?.ok || !receiptMatches(result.receipt, result.value)) return h('p', { class: 'unverified' }, UNVERIFIED);
   const r = result.receipt;
   const lines = r.lines.map((l) => h('div', { class: 'r-line' },
@@ -136,6 +138,28 @@ function divideReceipt(result) {
       h('p', { class: 'receipt-foot' }, `${left ? `${formatCents(left)} left over from rounding down · ` : ''}${r.roundUp ? 'Rounded up, since part of a paycheck isn\'t enough · ' : ''}worked out two ways, both match`)),
     r.parts ? h('div', { class: 'receipt-part' }, h('h4', {}, r.topLabel),
       receiptBody({ ok: true, value: r.top, receipt: { totalLabel: 'Added up', lines: r.parts.map((p) => ({ ...p, type: 'income' })) } })) : null);
+}
+
+// A percent budget, in columns: every item in the base, a line, the total, then "× 10%" and the result.
+// Re-checked here: the base adds up, and base × percent rounds to exactly the amount shown.
+function percentReceipt(result) {
+  const r = result.receipt;
+  const again = percentOf(r.baseValue, r.bp);
+  if (!result.ok || !receiptMatches(r.base, r.baseValue) || !again.ok || again.value !== r.result || again.exact !== r.exact || result.value !== r.result) {
+    return h('p', { class: 'unverified' }, UNVERIFIED);
+  }
+  const line = (l, v, cls = '', small = null) => h('div', { class: 'r-line' }, h('div', { class: 'l' }, l, small ? h('small', {}, small) : null), h('div', { class: `r ${cls}` }, v));
+  const exactText = formatExactCents(r.exact);
+  const rounded = formatCents(r.result);
+  return h('div', { class: 'receipt' },
+    h('div', { class: 'receipt-scroll' }, r.base.lines.length
+      ? r.base.lines.map((l) => line(l.label, formatCents(l.cents, { sign: l.neutral ? 'auto' : 'always' }), l.neutral ? '' : l.cents < 0 ? 'out' : 'in', l.at ? formatDateTime(l.at) : null))
+      : h('div', { class: 'r-empty' }, 'Nothing yet.')),
+    h('hr', { class: 'rule' }),
+    line(r.base.title[0].toUpperCase() + r.base.title.slice(1), formatCents(r.baseValue)),
+    line(`× ${formatPercent(r.bp)}`, exactText.replace(/^\$/, '= $')),
+    h('div', { class: 'r-total' }, h('div', {}, 'Rounded to the cent'), h('div', { class: 'r num' }, rounded)),
+    h('p', { class: 'receipt-foot' }, `${exactText === rounded ? 'No rounding needed' : 'Rounded only at the last step; half a cent or more rounds up'} · worked out two ways, both match`));
 }
 
 // A goal's finish date: what's still to go, and how the paychecks and top-ups cover it.
