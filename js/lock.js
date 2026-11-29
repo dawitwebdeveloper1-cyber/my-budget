@@ -86,9 +86,7 @@ export function showLock(onUnlocked) {
     });
     screen.replaceChildren(
       h('div', { class: 'lock-inner' },
-        h('img', { src: 'icons/icon-192.png', alt: '', class: 'lock-logo' }),
-        h('h1', {}, 'My Budget'),
-        h('p', { class: 'dim' }, 'Enter your passcode'),
+        h('h1', {}, 'Enter your passcode'),
         pad.el, msg,
         h('button', { class: 'link', onClick: recoveryView }, 'Forgot passcode?')));
     const w = waitSeconds();

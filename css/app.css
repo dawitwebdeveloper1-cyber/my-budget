@@ -506,8 +506,6 @@ html.big-text body { zoom: var(--text-scale, 1); }
 .setup-shell { padding-bottom: calc(var(--safe-bottom) + 40px); }
 .setup { min-height: calc(100dvh - var(--safe-top) - 80px); display: flex; flex-direction: column; gap: 14px; }
 .setup-top { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin: 20px 0 6px; }
-.setup-logo { width: 52px; height: 52px; border-radius: 16px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; }
-.setup-logo svg { width: 26px; height: 26px; }
 .setup .eyebrow { margin: 0; font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--label); }
 .setup-dots { display: flex; gap: 6px; }
 .setup-dots span { width: 26px; height: 5px; border-radius: 3px; background: var(--line-strong); }
@@ -583,7 +581,6 @@ html.big-text body { zoom: var(--text-scale, 1); }
 .lock-inner { width: 100%; max-width: 340px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .lock-inner h1 { font-weight: 800; font-size: 1.625rem; margin: 8px 0 0; }
 .lock-inner .input, .lock-inner .btn { width: 100%; margin-top: 10px; }
-.lock-logo { width: 68px; height: 68px; border-radius: 18px; box-shadow: var(--shadow); }
 .lock-msg { min-height: 20px; font-size: 0.875rem; font-weight: 600; color: var(--out); margin: 4px 0; }
 .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: 0.04em; }
 .pad-wrap { display: flex; flex-direction: column; align-items: center; width: 100%; }
@@ -786,6 +783,28 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .confetti { position: fixed; inset: 0; pointer-events: none; z-index: 150; overflow: hidden; }
 .confetti i { position: absolute; top: 0; left: 0; width: 8px; height: 12px; border-radius: 2px; }
 
+/* ---------- Opening splash (about 1 second; calm ease-out, no bounce) ---------- */
+/* Background follows Appearance (theme.js sets the colours before this draws), so there's no flash. */
+#splash {
+  position: fixed; inset: 0; z-index: 300; display: grid; place-items: center;
+  background: var(--bg); pointer-events: none; /* never blocks a tap */
+  transition: opacity .25s var(--ease);
+  /* Failsafe: if the app's code ever fails to load, the splash still fades away on its own. */
+  animation: splashAway .3s var(--ease) 3s forwards;
+}
+#splash.out { opacity: 0; }
+@keyframes splashAway { to { opacity: 0; visibility: hidden; } }
+.splash-logo { width: 112px; height: 112px; border-radius: 26px; box-shadow: 0 14px 34px rgba(35, 33, 30, 0.14); }
+/* The arrow swings up into place from its starting point, while the swoosh draws itself in. */
+.splash-arrow { transform-origin: 22px 72px; transform-box: view-box; animation: arrowSwing .6s var(--ease) both; }
+.splash-swoosh { stroke-dasharray: 100; animation: swooshDraw .55s var(--ease) both; }
+.splash-head { animation: headIn .35s var(--ease) .25s both; }
+.splash-sparkle { transform-origin: 30px 30px; transform-box: view-box; animation: sparkleIn .3s var(--ease) .5s both; }
+@keyframes arrowSwing { from { transform: rotate(24deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes swooshDraw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes headIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sparkleIn { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+
 /* ---------- Taps: no double-tap zoom and no tap delay (two-finger pinch zoom still works) ---------- */
 html, body, button, a, input, select, textarea, label, summary, [role="button"], [role="menuitem"], [role="radio"], dialog {
   touch-action: manipulation;
@@ -812,4 +831,6 @@ input, select, textarea { font-size: max(1rem, 16px); }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .reveal, .cat-card.pre, .cat-item.pre { opacity: 1 !important; transform: none !important; }
   .confetti { display: none; }
+  /* The splash doesn't move at all: the logo just shows for a moment, then fades out. */
+  #splash { transition: opacity .25s linear !important; animation: splashAway .3s linear 3s forwards !important; }
 }

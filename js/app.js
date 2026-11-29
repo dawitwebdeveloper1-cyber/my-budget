@@ -7,7 +7,7 @@ import { runRecurring } from './ops.js';
 import { goalProgress } from './budget.js';
 import { hasVault, isUnlocked, lock, flush, removeOldFaceId } from './vault.js';
 import { showLock } from './lock.js';
-import { reveal, confetti } from './motion.js';
+import { reveal, confetti, reducedMotion } from './motion.js';
 import { renderHome } from './views/home.js';
 import { renderActivity } from './views/activity.js';
 import { renderGoals } from './views/goals.js';
@@ -64,7 +64,7 @@ function render(animate = false) {
     h('main', { class: 'shell' },
       h('header', { class: 'topbar' },
         h('div', {},
-          h('div', { class: 'eyebrow' }, v.tab === 'home' || v.tab === 'goals' ? period.label : 'My Budget'),
+          h('div', { class: 'eyebrow' }, period.label), // the month on every tab (no app name inside the app)
           h('h1', {}, TABS.find((t) => t[0] === v.tab)[1])),
         h('div', { class: 'top-right' },
           v.tab === 'home' ? streakPill(now) : null,
@@ -216,11 +216,34 @@ function applyTextSize() {
 applyTextSize();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) applyTextSize(); });
 
+// ---------- Opening splash (index.html) ----------
+// Your data loads while the logo animates. At about 0.85 s (0.7 s with Reduce Motion) the splash fades
+// out over 0.25 s and the first screen draws, so its own animations play in plain view. Then the
+// splash is removed completely: nothing of it stays on the page, and it never takes taps.
+const SPLASH_MS = reducedMotion() ? 700 : 850;
+const SPLASH_MAX_MS = 1600; // never longer than this, even on a slow phone
+async function splashTime() {
+  await new Promise((r) => setTimeout(r, Math.max(0, SPLASH_MS - performance.now())));
+  // Let the arrow and sparkle finish if the phone ran them slowly (but don't wait past the cap).
+  const el = document.getElementById('splash');
+  const moving = el ? el.querySelector('svg').getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {})) : [];
+  const cap = new Promise((r) => setTimeout(r, Math.max(0, SPLASH_MAX_MS - performance.now())));
+  await Promise.race([Promise.all(moving), cap]);
+}
+function hideSplash() {
+  const el = document.getElementById('splash');
+  if (!el) return;
+  el.classList.add('out');
+  setTimeout(() => el.remove(), 320);
+}
+
 // Start: open the device storage (moving old data across safely), ask the phone to keep it, then go.
 async function boot() {
   await initStorage();
   requestPersistence();
   removeOldFaceId(); // Face ID was removed: anyone who had it on just uses their passcode now
+  await splashTime();
+  hideSplash();
   if (hasVault()) showLock(start);
   else start(load());
 }

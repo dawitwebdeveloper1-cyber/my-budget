@@ -50,7 +50,7 @@ test('the page, the manifest and the offline cache all point at the new icons', 
   const html = read('index.html').toString();
   assert.match(html, /<link rel="apple-touch-icon" href="icons\/apple-touch-icon\.png">/);
   assert.match(html, /<link rel="icon" type="image\/png" href="favicon\.png">/);
-  assert.ok(!html.includes('icon.svg'), 'no old SVG favicon link');
+  assert.ok(!/<link[^>]*icon\.svg/.test(html), 'no old SVG favicon link');
   const m = JSON.parse(read('manifest.webmanifest').toString());
   assert.equal(m.background_color, '#FBF7EE');
   assert.deepEqual(m.icons.map((i) => [i.src, i.sizes, i.purpose]), [

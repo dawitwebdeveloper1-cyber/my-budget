@@ -1,6 +1,6 @@
 // First-time setup: three short screens (how you're paid, roughly how much, one goal), done in under
 // a minute. Everything else can wait. Or: look around with example data first.
-import { h, icon } from '../ui.js';
+import { h } from '../ui.js';
 import { app, change, newId } from '../state.js';
 import { parseAmount, formatCents } from '../money.js';
 import { nowStamp, isStamp, formatDate } from '../dates.js';
@@ -81,7 +81,6 @@ export function renderSetup({ onSample }) {
 
   return h('section', { class: 'setup' },
     h('div', { class: 'setup-top' },
-      h('div', { class: 'setup-logo', 'aria-hidden': 'true' }, icon('leaf')),
       h('p', { class: 'eyebrow' }, 'Set up in under a minute'),
       dots),
     body,
